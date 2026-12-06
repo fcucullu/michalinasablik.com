@@ -129,6 +129,12 @@ const podcasts = [
           <input type="email" name="email" placeholder="Your Email" required />
         </div>
         <textarea name="message" placeholder="Your Message" rows="5" required></textarea>
+        <!-- Honeypot: hidden with CSS, never shown to a person. Bots fill in
+             every field they find, and the server drops anything that has it. -->
+        <div class="hp" aria-hidden="true">
+          <label for="website">Website</label>
+          <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" />
+        </div>
         <button type="submit">Send Message</button>
         <p id="form-status" class="form-status"></p>
       </form>
@@ -207,6 +213,13 @@ const podcasts = [
     }
     .contact-form button:hover { opacity: 0.8; }
     .contact-form button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .hp {
+      position: absolute;
+      left: -9999px;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
     .form-status {
       text-align: center;
       margin-top: 1rem;
@@ -222,12 +235,21 @@ const podcasts = [
   </style>
 
   <script is:inline>
+    // Time trap: how long the form took to fill in, counted from the first
+    // time it was touched (not from page load, so a tab left open all morning
+    // still works). Under 2.5 s the server treats it as a bot.
+    let tocado = 0;
+    document.getElementById('contact-form').addEventListener('focusin', () => {
+      if (!tocado) tocado = Date.now();
+    });
+
     document.getElementById('contact-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const form = e.target;
       const btn = form.querySelector('button');
       const status = document.getElementById('form-status');
       const data = Object.fromEntries(new FormData(form));
+      data.elapsed = Date.now() - (tocado || Date.now());
 
       btn.disabled = true;
       btn.textContent = 'Sending...';
@@ -244,11 +266,13 @@ const podcasts = [
           status.textContent = 'Thank you! Your message has been sent.';
           status.classList.add('success');
           form.reset();
+          tocado = 0;
         } else {
-          throw new Error();
+          const info = await res.json().catch(() => ({}));
+          throw new Error(info.error || '');
         }
-      } catch {
-        status.textContent = 'Something went wrong. Please try again.';
+      } catch (err) {
+        status.textContent = (err && err.message) || 'Something went wrong. Please try again.';
         status.classList.add('error');
       }
       btn.disabled = false;
