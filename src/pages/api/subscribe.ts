@@ -1,12 +1,26 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
+import { dentroDelCupo, origenValido } from '../../lib/antispam';
 
 // Brevo list "From the website" (strona internetowa)
 const LIST_ID = 7;
 
-export const POST: APIRoute = async ({ request }) => {
+// Cupo propio: lo que se gaste aquí no debe cerrar el formulario de contacto.
+const suscripciones = new Map<string, number[]>();
+
+export const POST: APIRoute = async ({ request, clientAddress }) => {
   try {
+    if (!origenValido(request.headers.get('origin'), request.headers.get('referer'))) {
+      return new Response(JSON.stringify({ error: 'Subscription failed. Please try again.' }), { status: 403 });
+    }
+
+    const ip = request.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
+               clientAddress || 'desconocida';
+    if (!dentroDelCupo(ip, Date.now(), suscripciones)) {
+      return new Response(JSON.stringify({ error: 'Too many attempts. Please try again later.' }), { status: 429 });
+    }
+
     const data = await request.json();
     const email = typeof data?.email === 'string' ? data.email.trim() : '';
 
